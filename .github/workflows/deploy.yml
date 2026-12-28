@@ -1,0 +1,54 @@
+
+name: Deploy LuauShield
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get source
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Extract project
+        run: |
+          unzip -q LuauShield-Android.zip -d extracted
+
+      - name: Install dependencies
+        working-directory: extracted/LuauShield
+        run: npm install
+
+      - name: Build website
+        working-directory: extracted/LuauShield
+        run: npm run build --workspace @luaushield/web
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: extracted/LuauShield/apps/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - name: Publish website
+        uses: actions/deploy-pages@v4
