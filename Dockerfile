@@ -39,23 +39,12 @@ COPY LuauShield-Android.zip /tmp/LuauShield-Android.zip
 RUN unzip -q /tmp/LuauShield-Android.zip -d /app \
     && rm /tmp/LuauShield-Android.zip
 
-RUN set -eu; \
-    PROJECT_ROOT="$(find /app -maxdepth 6 -type f -name package.json \
-      -exec sh -c 'grep -Eq "\"workspaces\"[[:space:]]*:" "$1" && dirname "$1"' _ {} \; \
-      | head -n 1)"; \
-    if [ -z "$PROJECT_ROOT" ]; then \
-      echo "ERROR: Root package.json with workspaces was not found"; \
-      find /app -maxdepth 6 -name package.json -print; \
-      exit 1; \
-    fi; \
-    echo "$PROJECT_ROOT" > /tmp/project-root; \
-    echo "Project root: $PROJECT_ROOT"
+WORKDIR /app/LuauShield
 
-RUN set -eu; \
-    PROJECT_ROOT="$(cat /tmp/project-root)"; \
-    cd "$PROJECT_ROOT"; \
-    npm install; \
-    npm run build --workspace @luaushield/api
+RUN test -f package.json \
+    && test -f apps/api/package.json \
+    && npm install \
+    && npm run build --workspace @luaushield/api
 
 FROM node:20-bookworm-slim AS runtime
 
@@ -64,19 +53,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
+WORKDIR /app/LuauShield
 
-COPY --from=api-build /app /app
-COPY --from=api-build /tmp/project-root /tmp/project-root
+COPY --from=api-build /app/LuauShield /app/LuauShield
 COPY --from=api-build /usr/local/bin/luau-compile /usr/local/bin/luau-compile
 
 ENV NODE_ENV=production
 ENV PORT=3000
 
-RUN set -eu; \
-    PROJECT_ROOT="$(cat /tmp/project-root)"; \
-    test -f "$PROJECT_ROOT/package.json"; \
-    test -f "$PROJECT_ROOT/apps/api/package.json"; \
-    test -x /usr/local/bin/luau-compile
+RUN test -f package.json \
+    && test -f apps/api/dist/server.js \
+    && test -x /usr/local/bin/luau-compile
 
-CMD ["sh", "-c", "PROJECT_ROOT=$(cat /tmp/project-root) && cd \"$PROJECT_ROOT\" && npm run start --workspace @luaushield/api"]
+CMD ["npm", "run", "start", "--workspace", "@luaushield/api"]
